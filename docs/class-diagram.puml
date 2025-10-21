@@ -1,0 +1,157 @@
+@startuml
+
+package shared.infrastructure.persistence.jpa.strategy{
+    class SnakeCasePhysicalNamingStrategy{
+        --
+        +toPhysicalCatalogName(identifier: Identifier, jdbcEnvironment: JdbcEnvironment): Identifier
+        +toPhysicalSchemaName(identifier: Identifier, jdbcEnvironment: JdbcEnvironment): Identifier
+        +toPhysicalTableName(identifier: Identifier, jdbcEnvironment: JdbcEnvironment): Identifier
+        +toPhysicalSequenceName(identifier: Identifier, jdbcEnvironment: JdbcEnvironment): Identifier
+        +toPhysicalColumnName(identifier: Identifier, jdbcEnvironment: JdbcEnvironment): Identifier
+        +toSnakeCase(identifier: Identifier): Identifier
+        +toPlural(identifier: Identifier): Identifier
+   }
+}
+
+package news.domain.model.aggregates{
+    class FavoriteSource <<Aggregate root>>{
+        -id: Long
+        -newsApiKey: String
+        -sourceId: String
+        -createdAt: Date
+        -updatedAt: Date
+        --
+        +FavoriteSource(command: CreateFavoriteSourceCommand)
+    }
+}
+package news.domain.model.commands {
+    record CreateFavoriteSourceCommand <<Command>>{
+        -newsApiKey: String
+        -sourceId: String
+        --
+        +CreateFavoriteSourceCommand(newsApiKey: String, sourceId: String)
+    }
+}
+
+package news.domain.model.queries{
+    record GetAllFavoriteSourcesByNewsApiKeyQuery <<Query>>{
+        -newsApiKey: String
+        --
+        +GetAllFavoriteSourcesByNewsApiKeyQuery(newsApiKey: String)
+    }
+    record GetFavoriteSourceByIdQuery <<Query>>{
+        -id: Long
+        --
+        +GetFavoriteSourceByIdQuery(id: Long)
+    }
+    record GetFavoriteSourceByNewsApiKeyAndSourceIdQuery<<Query>>{
+        -newsApiKey: String
+        -sourceId: String
+        --
+        +GetFavoriteSourceByNewsApiKeyAndSourceIdQuery(newsApiKey: String, sourceId: String)
+    }
+}
+
+package news.domain.services{
+    interface FavoriteSourceCommandService <<Service>>{
+        --
+        +handle(command: CreateFavoriteSourceCommand): Optional<FavoriteSource>
+    }
+    interface FavoriteSourceQueryService <<Service>>{
+        --
+        +handle(query: GetAllFavoriteSourcesByNewsApiKeyQuery): List<FavoriteSource>
+        +handle(query: GetFavoriteSourceByIdQuery): Optional<FavoriteSource>
+        +handle(query: GetFavoriteSourceByNewsApiKeyAndSourceIdQuery): Optional<FavoriteSource>
+    }
+}
+
+package news.infrastructure.persistence.jpa{
+    interface FavoriteSourceRepository <<Repository>> {
+        --
+        +findAllByNewsApiKey(newsApiKey: String): List<FavoriteSource>
+        +existsByNewsApiKeyAndSourceId(newsApiKey: String, sourceId: String): boolean
+        +findByNewsApiKeyAndSourceId(newsApiKey: String, sourceId: String): Optional<FavoriteSource>
+    }
+}
+
+package news.application.internal.commandservices{
+    class FavoriteSourceCommandServiceImpl <<Service>>{
+        -favoriteSourceRepository: FavoriteSourceRepository
+        --
+        +FavoriteSourceCommandServiceImpl(favoriteSourceRepository: FavoriteSourceRepository)
+        +handle(command: CreateFavoriteSourceCommand): Optional<FavoriteSource>
+    }
+}
+package news.application.internal.queryservices{
+    class FavoriteSourceQueryServiceImpl <<Service>>{
+       -favoriteSourceRepository: FavoriteSourceRepository
+       --
+       +FavoriteSourceQueryServiceImpl(favoriteSourceRepository: FavoriteSourceRepository)
+       +handle(query: GetAllFavoriteSourcesByNewsApiKeyQuery): List<FavoriteSource>
+       +handle(query: GetFavoriteSourceByIdQuery): Optional<FavoriteSource>
+       +handle(query: GetFavoriteSourceByNewsApiKeyAndSourceIdQuery): Optional<FavoriteSource>
+    }
+}
+
+package news.interfaces.rest.resources{
+    record CreateFavoriteSourceResource <<Resource>>{
+        -newsApiKey: String
+        -sourceId: String
+        --
+        +CreateFavoriteSourceResource(newsApiKey: String, sourceId: String)
+    }
+    record FavoriteSourceResource <<Resource>>{
+        -id: Long
+        -newsApiKey: String
+        -sourceId: String
+        --
+        FavoriteSourceResource(id: Long, newsApiKey: String, sourceId: String)
+    }
+}
+package news.interfaces.rest.transform{
+    class CreateFavoriteSourceCommandFromResourceAssembler <<Assembler>>{
+        --
+        +toCommandFromResource(resource: CreateFavoriteSourceResource): CreateFavoriteSourceCommand
+    }
+    class FavoriteSourceResourceFromEntityAssembler <<Assembler>>{
+        --
+        +toResourceFromEntity(entity: FavoriteSource): FavoriteSourceResource
+    }
+}
+package news.interfaces.rest.controllers{
+    class FavoriteSourcesController <<Controller>>{
+        -favoriteSourceCommandService: FavoriteSourceCommandService
+        -favoriteSourceQueryService: FavoriteSourceQueryService
+        --
+        +FavoriteSourcesController(favoriteSourceCommandService: FavoriteSourceCommandService, favoriteSourceQueryService: FavoriteSourceQueryService)
+        +createFavoriteSource(resource: CreateFavoriteSourceResource): ResponseEntity<FavoriteSourceResource>
+        +getFavoriteSourceById(id: Long): ResponseEntity<FavoriteSourceResource>
+        -getAllFavoriteSourcesByNewsApiKey(newsApiKey: String): ResponseEntity<List<FavoriteSourceResource>>
+        -getFavoriteSourceByNewsApiKeyAndSourceId(newsApiKey: String, sourceId: String): ResponseEntity<FavoriteSourceResource>
+        +getFavoriteSourcesWithParameters(params: Map<String,String>): ResponseEntity<?>
+    }
+}
+
+
+FavoriteSource ..> CreateFavoriteSourceCommand
+
+FavoriteSourceCommandService ..> CreateFavoriteSourceCommand
+
+FavoriteSourceQueryService ..> GetAllFavoriteSourcesByNewsApiKeyQuery
+FavoriteSourceQueryService ..> GetFavoriteSourceByIdQuery
+FavoriteSourceQueryService ..> GetFavoriteSourceByNewsApiKeyAndSourceIdQuery
+
+FavoriteSourceCommandServiceImpl ..|> FavoriteSourceCommandService
+FavoriteSourceQueryServiceImpl ..|> FavoriteSourceQueryService
+
+CreateFavoriteSourceCommandFromResourceAssembler ..> CreateFavoriteSourceResource
+FavoriteSourceResourceFromEntityAssembler ..> FavoriteSource
+
+FavoriteSourcesController --> FavoriteSourceCommandService
+FavoriteSourcesController --> FavoriteSourceQueryService
+FavoriteSourcesController ..> FavoriteSourceResource
+
+FavoriteSourceCommandServiceImpl --> FavoriteSourceRepository
+FavoriteSourceQueryServiceImpl --> FavoriteSourceRepository
+
+@enduml
